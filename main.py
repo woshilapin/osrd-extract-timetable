@@ -8,6 +8,8 @@ import inquirer
 import os
 import requests
 
+from choose_env import choose_env
+
 gateway_token = os.getenv("GATEWAY_TOKEN")
 session = requests.Session()
 session.cookies = requests.utils.add_dict_to_cookiejar(
@@ -15,39 +17,14 @@ session.cookies = requests.utils.add_dict_to_cookiejar(
 )
 
 
-def validate_url(url: str) -> bool:
-    try:
-        session.get(url)
-        return True
-    except Exception as e:
-        raise inquirer.errors.ValidationError(
-            url,
-            "Can't connect to the API. Did you set up 'GATEWAY_TOKEN' and 'REQUESTS_CA_BUNDLE'?",
-        )
-
-
-questions = [
-    inquirer.List(
-        "url",
-        message="Choose from which environment to extract trains",
-        choices=[
-            ("prd", "https://osrd.reseau.sncf.fr/api"),
-            ("rec", "https://rec-osrd.reseau.sncf.fr/api"),
-            ("dev", "https://dev-osrd.reseau.sncf.fr/api"),
-            ("local", "http://localhost:4000/api"),
-        ],
-        validate=lambda _, answer: validate_url(answer),
-    ),
-]
-answers: dict[str, str] = inquirer.prompt(questions)
-url = answers["url"]
+api_url: str = choose_env(session)
 
 
 def list_projects() -> collections.abc.Generator[tuple[str, str], None, None]:
     page = 1
     page_count = 2
     while page < page_count:
-        projects = session.get(f"{url}/projects?page={page}").json()
+        projects = session.get(f"{api_url}/projects?page={page}").json()
         page = projects.get("current")
         page_count = projects.get("page_count")
         for project in projects.get("results"):
@@ -61,7 +38,9 @@ def list_studies(
     page = 1
     page_count = 2
     while page < page_count:
-        studies = session.get(f"{url}/projects/{project_id}/studies?page={page}").json()
+        studies = session.get(
+            f"{api_url}/projects/{project_id}/studies?page={page}"
+        ).json()
         page = studies.get("current")
         page_count = studies.get("page_count")
         for study in studies.get("results"):
@@ -77,7 +56,7 @@ def list_scenarios(
     page_count = 2
     while page < page_count:
         scenarios = session.get(
-            f"{url}/projects/{project_id}/studies/{study_id}/scenarios?page={page}"
+            f"{api_url}/projects/{project_id}/studies/{study_id}/scenarios?page={page}"
         ).json()
         page = scenarios.get("current")
         page_count = scenarios.get("page_count")
@@ -175,7 +154,7 @@ answers: dict[str, str] = inquirer.prompt(questions)
 
 
 def timetable_infra_from_stdcm() -> tuple[str, str]:
-    search_environment = session.get(f"{url}/stdcm/search_environment").json()
+    search_environment = session.get(f"{api_url}/stdcm/search_environment").json()
     return search_environment.get("timetable_id"), search_environment.get("infra_id")
 
 
@@ -183,7 +162,7 @@ def timetable_infra_from_scenario(
     project_id: str, study_id: str, scenario_id: str
 ) -> tuple[str, str]:
     scenario = session.get(
-        f"{url}/projects/{project_id}/studies/{study_id}/scenarios/{scenario_id}"
+        f"{api_url}/projects/{project_id}/studies/{study_id}/scenarios/{scenario_id}"
     ).json()
     return scenario.get("timetable_id"), scenario.get("infra_id")
 
@@ -217,7 +196,7 @@ def extract_from_train_names(
                 ["=", ["train_name"], train_name.strip()],
             ],
         }
-        train_schedules = session.post(f"{url}/search", json=search_body).json()
+        train_schedules = session.post(f"{api_url}/search", json=search_body).json()
         print(
             colored("🔎", "blue"),
             f"{len(train_schedules)} found in the timetable",
@@ -267,7 +246,7 @@ match answers["extraction_method"]:
 
 def create_project(project_name: str) -> tuple[str, dict[str, str]]:
     search_body = {"object": "project", "query": ["=", ["name"], project_name]}
-    projects = session.post(f"{url}/search", json=search_body).json()
+    projects = session.post(f"{api_url}/search", json=search_body).json()
     if len(projects) > 0:
         project = projects[0]
         print(
@@ -284,7 +263,7 @@ def create_project(project_name: str) -> tuple[str, dict[str, str]]:
             "objectives": "",
             "tags": [],
         }
-        project = session.post(f"{url}/projects", json=project_body).json()
+        project = session.post(f"{api_url}/projects", json=project_body).json()
         print(
             colored("💾", "green"),
             f"Project '{project_name}' created",
@@ -303,7 +282,7 @@ def create_study(project_id: str, study_name: str) -> tuple[str, dict[str, str]]
             ["search", ["name"], study_name],
         ],
     }
-    studies = session.post(f"{url}/search", json=search_body).json()
+    studies = session.post(f"{api_url}/search", json=search_body).json()
     if len(studies) > 0:
         study = studies[0]
         print(
@@ -325,7 +304,7 @@ def create_study(project_id: str, study_name: str) -> tuple[str, dict[str, str]]
             "tags": [],
         }
         study = session.post(
-            f"{url}/projects/{project_id}/studies",
+            f"{api_url}/projects/{project_id}/studies",
             json=study_body,
         ).json()
         print(
@@ -340,7 +319,7 @@ def create_study(project_id: str, study_name: str) -> tuple[str, dict[str, str]]
 def create_scenario(
     project_id: str, study_id: str, scenario_name: str
 ) -> tuple[str, dict[str, str]]:
-    timetable = session.post(f"{url}/timetable").json()
+    timetable = session.post(f"{api_url}/timetable").json()
     new_timetable_id = timetable.get("timetable_id")
     scenario_body = {
         "description": "",
@@ -351,7 +330,7 @@ def create_scenario(
         "timetable_id": new_timetable_id,
     }
     scenario = session.post(
-        f"{url}/projects/{project_id}/studies/{study_id}/scenarios",
+        f"{api_url}/projects/{project_id}/studies/{study_id}/scenarios",
         json=scenario_body,
     ).json()
     print(
@@ -374,7 +353,7 @@ def to_scenario(train_schedules: list[dict[str, str]]):
     timetable_id = scenario["timetable_id"]
 
     created = session.post(
-        f"{url}/timetable/{timetable_id}/train_schedules",
+        f"{api_url}/timetable/{timetable_id}/train_schedules",
         json=train_schedules,
     ).json()
     print(
