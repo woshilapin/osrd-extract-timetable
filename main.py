@@ -10,6 +10,7 @@ import requests
 
 from choose_env import choose_env
 from choose_timetable import choose_timetable
+from fetch_train_schedules import fetch_train_schedules
 
 gateway_token = os.getenv("GATEWAY_TOKEN")
 session = requests.Session()
@@ -22,34 +23,18 @@ api_url: str = choose_env(session)
 timetable_id, infra_id = choose_timetable(session, api_url)
 print(
     colored("✨", "yellow"),
-    f"Extraction from timetable '{timetable_id}' with infra '{infra_id}'",
+    f"Found timetable '{timetable_id}' with infra '{infra_id}'",
+)
+train_schedules: list[dict[str, str]] = fetch_train_schedules(
+    session, api_url, timetable_id
+)
+print(
+    colored("🔎", "blue"),
+    f"Found {len(train_schedules)} trains in the timetable '{timetable_id}' after filtering",
 )
 
 
-def validate_date(s: str) -> bool:
-    try:
-        datetime.date.fromisoformat(s)
-        return True
-    except:
-        return False
-
-
 questions = [
-    inquirer.List(
-        "extraction_method",
-        message="Select the method to extract trains",
-        choices=[("Train names", "from_train_names")],
-    ),
-    inquirer.Editor(
-        "train_names",
-        message="List all the train names you want to extract (one per line)",
-        ignore=lambda answers: answers["extraction_method"] != "from_train_names",
-    ),
-    inquirer.Text(
-        "extraction_date",
-        message="Give the date of the trains to extract (YYYY-MM-DD)",
-        validate=lambda _, answer: validate_date(answer),
-    ),
     inquirer.List(
         "to_method",
         message="Select what you want to do with those trains",
@@ -84,66 +69,6 @@ questions = [
     ),
 ]
 answers: dict[str, str] = inquirer.prompt(questions)
-
-
-def extract_from_train_names(
-    train_names: list[str],
-) -> collections.abc.Generator[dict[str, str], None, None]:
-    for train_name in train_names:
-        search_body = {
-            "object": "trainschedule",
-            "query": [
-                "and",
-                ["=", ["timetable_id"], timetable_id],
-                ["=", ["train_name"], train_name.strip()],
-            ],
-        }
-        train_schedules = session.post(f"{api_url}/search", json=search_body).json()
-        print(
-            colored("🔎", "blue"),
-            f"{len(train_schedules)} found in the timetable",
-        )
-        extract_date = datetime.date.fromisoformat(answers["extraction_date"])
-        train_schedules = [
-            train_schedule
-            for train_schedule in train_schedules
-            if datetime.datetime.fromisoformat(train_schedule.get("start_time")).date()
-            == extract_date
-        ]
-        for train_schedule in train_schedules:
-            train_schedule.pop("id")
-            train_schedule.pop("timetable_id")
-            match train_schedule.get("comfort"):
-                case 0:
-                    train_schedule.update({"comfort": "STANDARD"})
-                case 1:
-                    train_schedule.update({"comfort": "AIR_CONDITIONING"})
-                case 2:
-                    train_schedule.update({"comfort": "HEATING"})
-                case _:
-                    print(
-                        colored("❌", "red"),
-                        f"unknown comfort value, ignoring the train '{train_name}'",
-                    )
-                    continue
-            match train_schedule.get("constraint_distribution"):
-                case 0:
-                    train_schedule.update({"constraint_distribution": "STANDARD"})
-                case 1:
-                    train_schedule.update({"constraint_distribution": "MARECO"})
-                case _:
-                    print(
-                        colored("❌", "red"),
-                        f"unknown constraint_distribution value, ignoring the train '{train_name}'",
-                    )
-                    continue
-            yield train_schedule
-    return
-
-
-match answers["extraction_method"]:
-    case "from_train_names":
-        train_schedules = extract_from_train_names(answers["train_names"].splitlines())
 
 
 def create_project(project_name: str) -> tuple[str, dict[str, str]]:
