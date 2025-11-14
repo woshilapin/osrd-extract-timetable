@@ -1,5 +1,6 @@
 #!/usr/bin/env python
 
+from pprint import pprint
 from inquirer.questions import json
 from termcolor import colored
 import collections.abc
@@ -32,7 +33,7 @@ print(
     colored("🔎", "blue"),
     f"Found {len(train_schedules)} trains in the timetable '{timetable_id}' after filtering",
 )
-
+pprint(train_schedules)
 
 questions = [
     inquirer.List(

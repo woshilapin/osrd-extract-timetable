@@ -57,20 +57,42 @@ def fetch_train_schedules(
         and isinstance(answers["filters"], list)
     ), "failed to build the filters for trains"
     train_schedules = fetch_all_train_schedules(session, api_url, timetable_id)
+
+    def is_on_start_date(
+        train_schedule: dict[str, str], start_date: datetime.date
+    ) -> bool:
+        try:
+            return (
+                datetime.datetime.fromisoformat(train_schedule.get("start_time")).date()
+                == start_date
+            )
+        except:
+            return False
+
+    def is_in_train_names(
+        train_schedule: dict[str, str], train_names: list[str]
+    ) -> bool:
+        train_name = train_schedule.get("train_name")
+        try:
+            train_name = int(train_name)
+            # Account for parity of trains
+            odd_train_name = str(train_name - train_name % 2)
+            even_train_name = str(train_name + 1)
+            return odd_train_name in train_names or even_train_name in train_names
+        except:
+            return train_name in train_names
+
     for filter in answers["filters"]:
         match filter:
             case "start_date":
                 assert "start_date" in answers, (
                     "missing the start date for train filtering"
                 )
-                start_date = answers["start_date"]
+                start_date = datetime.date.fromisoformat(answers["start_date"])
                 train_schedules = (
                     train_schedule
                     for train_schedule in train_schedules
-                    if datetime.datetime.fromisoformat(
-                        train_schedule.get("start_time")
-                    ).date()
-                    == start_date
+                    if is_on_start_date(train_schedule, start_date)
                 )
 
             case "train_names":
@@ -81,7 +103,7 @@ def fetch_train_schedules(
                 train_schedules = (
                     train_schedule
                     for train_schedule in train_schedules
-                    if train_schedule.get("name") in train_names
+                    if is_in_train_names(train_schedule, train_names)
                 )
 
     return list(train_schedules)
