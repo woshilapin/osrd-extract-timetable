@@ -9,6 +9,7 @@ import os
 import requests
 
 from choose_env import choose_env
+from choose_timetable import choose_timetable
 
 gateway_token = os.getenv("GATEWAY_TOKEN")
 session = requests.Session()
@@ -18,51 +19,11 @@ session.cookies = requests.utils.add_dict_to_cookiejar(
 
 
 api_url: str = choose_env(session)
-
-
-def list_projects() -> collections.abc.Generator[tuple[str, str], None, None]:
-    page = 1
-    page_count = 2
-    while page < page_count:
-        projects = session.get(f"{api_url}/projects?page={page}").json()
-        page = projects.get("current")
-        page_count = projects.get("page_count")
-        for project in projects.get("results"):
-            yield (project.get("name"), project.get("id"))
-    return
-
-
-def list_studies(
-    project_id: str,
-) -> collections.abc.Generator[tuple[str, str], None, None]:
-    page = 1
-    page_count = 2
-    while page < page_count:
-        studies = session.get(
-            f"{api_url}/projects/{project_id}/studies?page={page}"
-        ).json()
-        page = studies.get("current")
-        page_count = studies.get("page_count")
-        for study in studies.get("results"):
-            yield (study.get("name"), study.get("id"))
-    return
-
-
-def list_scenarios(
-    project_id: str,
-    study_id: str,
-) -> collections.abc.Generator[tuple[str, str], None, None]:
-    page = 1
-    page_count = 2
-    while page < page_count:
-        scenarios = session.get(
-            f"{api_url}/projects/{project_id}/studies/{study_id}/scenarios?page={page}"
-        ).json()
-        page = scenarios.get("current")
-        page_count = scenarios.get("page_count")
-        for scenario in scenarios.get("results"):
-            yield (scenario.get("name"), scenario.get("id"))
-    return
+timetable_id, infra_id = choose_timetable(session, api_url)
+print(
+    colored("✨", "yellow"),
+    f"Extraction from timetable '{timetable_id}' with infra '{infra_id}'",
+)
 
 
 def validate_date(s: str) -> bool:
@@ -74,34 +35,6 @@ def validate_date(s: str) -> bool:
 
 
 questions = [
-    inquirer.List(
-        "from_timetable_method",
-        message="Select the method to find the timetable from which train should be extracted",
-        choices=[
-            ("From STDCM search environment", "stdcm"),
-            ("From a specific scenario", "scenario"),
-        ],
-    ),
-    inquirer.List(
-        "from_project",
-        message="Select the project where are the trains to extract",
-        choices=lambda _: list(list_projects()),
-        ignore=lambda answers: answers["from_timetable_method"] != "scenario",
-    ),
-    inquirer.List(
-        "from_study",
-        message="Select the study where are the trains to extract",
-        choices=lambda answers: list(list_studies(answers["from_project"])),
-        ignore=lambda answers: answers["from_timetable_method"] != "scenario",
-    ),
-    inquirer.List(
-        "from_scenario",
-        message="Select the scenario where are the trains to extract",
-        choices=lambda answers: list(
-            list_scenarios(answers["from_project"], answers["from_study"])
-        ),
-        ignore=lambda answers: answers["from_timetable_method"] != "scenario",
-    ),
     inquirer.List(
         "extraction_method",
         message="Select the method to extract trains",
@@ -151,37 +84,6 @@ questions = [
     ),
 ]
 answers: dict[str, str] = inquirer.prompt(questions)
-
-
-def timetable_infra_from_stdcm() -> tuple[str, str]:
-    search_environment = session.get(f"{api_url}/stdcm/search_environment").json()
-    return search_environment.get("timetable_id"), search_environment.get("infra_id")
-
-
-def timetable_infra_from_scenario(
-    project_id: str, study_id: str, scenario_id: str
-) -> tuple[str, str]:
-    scenario = session.get(
-        f"{api_url}/projects/{project_id}/studies/{study_id}/scenarios/{scenario_id}"
-    ).json()
-    return scenario.get("timetable_id"), scenario.get("infra_id")
-
-
-timetable_id, infra_id = None, None
-match answers["from_timetable_method"]:
-    case "stdcm":
-        timetable_id, infra_id = timetable_infra_from_stdcm()
-    case "scenario":
-        timetable_id, infra_id = timetable_infra_from_scenario(
-            answers["from_project"], answers["from_study"], answers["from_scenario"]
-        )
-
-assert timetable_id is not None
-assert infra_id is not None
-print(
-    colored("✨", "yellow"),
-    f"Extraction from timetable '{timetable_id}' with infra '{infra_id}'",
-)
 
 
 def extract_from_train_names(
