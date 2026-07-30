@@ -148,7 +148,7 @@ def create_study(project_id: str, study_name: str) -> tuple[str, dict[str, str]]
 def create_scenario(
     study_id: str, scenario_name: str
 ) -> tuple[str, dict[str, str]]:
-    timetable = session.post(f"{api_url}/timetable").json()
+    timetable = session.post(f"{api_url}/timetable", json={"timetable_type": "CALENDAR"}).json()
     new_timetable_id = timetable.get("timetable_id")
     scenario_body = {
         "study_id": study_id,
@@ -182,8 +182,12 @@ def to_scenario(train_schedules: list[dict[str, str]]):
     _, scenario = create_scenario(study_id, to_scenario_name)
     timetable_id = scenario["timetable_id"]
 
+    train_schedule_set = session.post(f"{api_url}/train_schedule_sets", json={"timetable_type": "CALENDAR", "description": "", "published": False}).json()
+    train_schedule_set_id = train_schedule_set["id"]
+    session.post(f"{api_url}/timetable/{timetable_id}/train_schedule_sets", json={"train_schedule_set_ids": [train_schedule_set_id]})
+
     created = session.post(
-        f"{api_url}/timetable/{timetable_id}/train_schedules",
+        f"{api_url}/train_schedule_sets/{train_schedule_set_id}/train_schedules",
         json=train_schedules,
     ).json()
     print(
