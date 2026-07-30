@@ -33,8 +33,9 @@ def timetable_infra_from_scenario(
         page_count = 2
         while page < page_count:
             studies = session.get(
-                f"{api_url}/projects/{project_id}/studies?page={page}"
-            ).json()
+                f"{api_url}/studies?project_id={project_id}&page={page}"
+            )
+            studies = studies.json()
             page = studies.get("current")
             page_count = studies.get("page_count")
             for study in studies.get("results"):
@@ -46,14 +47,13 @@ def timetable_infra_from_scenario(
     def list_scenarios(
         session: requests.Session,
         api_url: str,
-        project_id: int,
         study_id: int,
     ) -> collections.abc.Generator[tuple[str, int], None, None]:
         page = 1
         page_count = 2
         while page < page_count:
             scenarios = session.get(
-                f"{api_url}/projects/{project_id}/studies/{study_id}/scenarios?page={page}"
+                f"{api_url}/scenarios?study_id={study_id}&page={page}"
             ).json()
             page = scenarios.get("current")
             page_count = scenarios.get("page_count")
@@ -83,7 +83,6 @@ def timetable_infra_from_scenario(
                 list_scenarios(
                     session,
                     api_url,
-                    int(answers["project_id"]),
                     int(answers["study_id"]),
                 )
             ),
@@ -92,16 +91,10 @@ def timetable_infra_from_scenario(
     answers: dict[str, str] | None = inquirer.prompt(questions)
     assert (
         answers is not None
-        and "project_id" in answers
-        and "study_id" in answers
         and "scenario_id" in answers
     ), "failed to gather information about project, study and scenario"
-    project_id: int = int(answers["project_id"])
-    study_id: int = int(answers["study_id"])
     scenario_id: int = int(answers["scenario_id"])
-    scenario = session.get(
-        f"{api_url}/projects/{project_id}/studies/{study_id}/scenarios/{scenario_id}"
-    ).json()
+    scenario = session.get(f"{api_url}/scenarios/{scenario_id}").json()
     timetable_id: int = scenario.get("timetable_id")
     infra_id: int = scenario.get("infra_id")
     return timetable_id, infra_id

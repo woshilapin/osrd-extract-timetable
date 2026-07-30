@@ -22,7 +22,6 @@ def fetch_train_schedules(
             page_count = train_schedules.get("page_count")
             for train_schedule in train_schedules.get("results"):
                 train_schedule.pop("id")
-                train_schedule.pop("timetable_id")
                 yield train_schedule
 
     def validate_date(s: str) -> bool:

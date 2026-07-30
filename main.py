@@ -119,6 +119,7 @@ def create_study(project_id: str, study_name: str) -> tuple[str, dict[str, str]]
         )
     else:
         study_body = {
+            "project_id": project_id,
             "actual_end_date": None,
             "budget": 0,
             "business_code": "",
@@ -132,7 +133,7 @@ def create_study(project_id: str, study_name: str) -> tuple[str, dict[str, str]]
             "tags": [],
         }
         study = session.post(
-            f"{api_url}/projects/{project_id}/studies",
+            f"{api_url}/studies",
             json=study_body,
         ).json()
         print(
@@ -145,11 +146,12 @@ def create_study(project_id: str, study_name: str) -> tuple[str, dict[str, str]]
 
 
 def create_scenario(
-    project_id: str, study_id: str, scenario_name: str
+    study_id: str, scenario_name: str
 ) -> tuple[str, dict[str, str]]:
     timetable = session.post(f"{api_url}/timetable").json()
     new_timetable_id = timetable.get("timetable_id")
     scenario_body = {
+        "study_id": study_id,
         "description": "",
         "electrical_profile_set_id": 2,
         "infra_id": infra_id,
@@ -158,7 +160,7 @@ def create_scenario(
         "timetable_id": new_timetable_id,
     }
     scenario = session.post(
-        f"{api_url}/projects/{project_id}/studies/{study_id}/scenarios",
+        f"{api_url}/scenarios",
         json=scenario_body,
     ).json()
     print(
@@ -177,7 +179,7 @@ def to_scenario(train_schedules: list[dict[str, str]]):
 
     project_id, _ = create_project(to_project_name)
     study_id, _ = create_study(project_id, to_study_name)
-    _, scenario = create_scenario(project_id, study_id, to_scenario_name)
+    _, scenario = create_scenario(study_id, to_scenario_name)
     timetable_id = scenario["timetable_id"]
 
     created = session.post(
@@ -193,7 +195,7 @@ def to_scenario(train_schedules: list[dict[str, str]]):
 def to_json(train_schedules: list[dict[str, str]]):
     path = answers["to_path"]
     with open(path, "w") as f:
-        json.dump({"train_schedules": train_schedules, "paced_trains": []}, f)
+        json.dump({"train_schedules": train_schedules}, f)
 
 
 train_schedules = list(train_schedules)
