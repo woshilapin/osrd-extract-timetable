@@ -75,9 +75,9 @@ def fetch_train_schedules(
         try:
             train_name = int(train_name)
             # Account for parity of trains
-            odd_train_name = str(train_name - train_name % 2)
-            even_train_name = str(train_name + 1)
-            return odd_train_name in train_names or even_train_name in train_names
+            even_train_name = train_name - train_name % 2
+            odd_train_name = even_train_name + 1
+            return str(odd_train_name) in train_names or str(even_train_name) in train_names
         except:
             return train_name in train_names
 
